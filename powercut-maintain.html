@@ -1,0 +1,560 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+
+  <title>Power Shutdown Tracker</title>
+
+  <!-- Excel Library -->
+  <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+
+  <style>
+
+    body{
+      font-family: Arial, sans-serif;
+      background:#f2f2f2;
+      padding:20px;
+    }
+
+    .container{
+      max-width:1000px;
+      margin:auto;
+      background:white;
+      padding:20px;
+      border-radius:20px;
+      box-shadow:0 0 5px rgba(0,0,0,0.1);
+    }
+
+    h2{
+      text-align:center;
+      margin-bottom:20px;
+    }
+
+    input, button{
+      width:50%;
+      padding:10px;
+      margin-top:10px;
+      border-radius:5px;
+      border:1px solid #ccc;
+      font-size:16px;
+      box-sizing:border-box;
+    }
+
+    button{
+      background:#007bff;
+      color:white;
+      border:20;
+      cursor:pointer;
+    }
+
+    button:hover{
+      opacity:0.9;
+    }
+
+    .clear-btn{
+      background:red;
+    }
+
+    .today-btn{
+      background:green;
+    }
+
+    .all-btn{
+      background:#6f42c1;
+    }
+
+    .edit-btn{
+      background:orange;
+      padding:6px 10px;
+      width:auto;
+      font-size:14px;
+    }
+
+    .delete-btn{
+      background:red;
+      padding:6px 10px;
+      width:auto;
+      font-size:14px;
+    }
+
+    table{
+      width:100%;
+      border-collapse:collapse;
+      margin-top:20px;
+    }
+
+    table th{
+      background:#007bff;
+      color:white;
+    }
+
+    table th, table td{
+      border:1px solid #ddd;
+      padding:12px;
+      text-align:center;
+    }
+
+    tr:nth-child(even){
+      background:#f9f9f9;
+    }
+
+    .summary{
+      margin-top:20px;
+      font-size:18px;
+      font-weight:bold;
+      text-align:right;
+    }
+
+    @media(max-width:768px){
+
+      table{
+        font-size:12px;
+      }
+
+      table th, table td{
+        padding:8px;
+      }
+
+    }
+
+  </style>
+</head>
+
+<body>
+
+<div class="container">
+
+  <h2>Power Shutdown Tracker</h2>
+
+  <input
+    type="text"
+    id="employee"
+    placeholder="Employee Name"
+  >
+
+  <input
+    type="datetime-local"
+    id="startTime"
+  >
+
+  <input
+    type="datetime-local"
+    id="endTime"
+  >
+
+  <button onclick="addRecord()">
+    Add Record
+  </button>
+
+  <button
+    class="today-btn"
+    onclick="downloadTodayExcel()"
+  >
+    Download Today's Excel
+  </button>
+
+  <button
+    class="all-btn"
+    onclick="downloadAllExcel()"
+  >
+    Download All Records Excel
+  </button>
+
+  <button
+    class="clear-btn"
+    onclick="clearData()"
+  >
+    Clear All Data
+  </button>
+
+  <table id="recordsTable">
+
+    <thead>
+
+      <tr>
+        <th>S.No</th>
+        <th>Employee</th>
+        <th>Power Off</th>
+        <th>Power On</th>
+        <th>Total Time</th>
+        <th>Actions</th>
+      </tr>
+
+    </thead>
+
+    <tbody></tbody>
+
+  </table>
+
+  <div class="summary" id="summary">
+    Total Downtime : 0 Hr
+  </div>
+
+</div>
+
+<script>
+
+let records =
+  JSON.parse(localStorage.getItem("powerRecords")) || [];
+
+let totalMinutes = 0;
+
+/* FORMAT HOURS & MINUTES */
+
+function formatTime(minutes){
+
+  const hrs =
+    Math.floor(minutes / 60);
+
+  const mins =
+    minutes % 60;
+
+  if(hrs === 0){
+    return mins + " Min";
+  }
+
+  if(mins === 0){
+    return hrs + " Hr";
+  }
+
+  return hrs + " Hr " + mins + " Min";
+
+}
+
+/* LOAD TABLE */
+
+function loadTable(){
+
+  const tbody =
+    document.querySelector("#recordsTable tbody");
+
+  tbody.innerHTML = "";
+
+  totalMinutes = 0;
+
+  records.forEach((record, index) => {
+
+    totalMinutes += record.minutes;
+
+    const row = tbody.insertRow();
+
+    row.innerHTML = `
+
+      <td>${index + 1}</td>
+
+      <td>${record.employee}</td>
+
+      <td>${record.start}</td>
+
+      <td>${record.end}</td>
+
+      <td>${formatTime(record.minutes)}</td>
+
+      <td>
+
+        <button
+          class="edit-btn"
+          onclick="editRecord(${index})"
+        >
+          Edit
+        </button>
+
+        <button
+          class="delete-btn"
+          onclick="deleteRecord(${index})"
+        >
+          Delete
+        </button>
+
+      </td>
+
+    `;
+
+  });
+
+  document.getElementById("summary").innerHTML =
+    "Total Downtime : " +
+    formatTime(totalMinutes);
+
+}
+
+/* ADD RECORD */
+
+function addRecord(){
+
+  const employee =
+    document.getElementById("employee").value;
+
+  const startTime =
+    document.getElementById("startTime").value;
+
+  const endTime =
+    document.getElementById("endTime").value;
+
+  if(
+    employee === "" ||
+    startTime === "" ||
+    endTime === ""
+  ){
+    alert("Please fill all fields");
+    return;
+  }
+
+  const start = new Date(startTime);
+
+  const end = new Date(endTime);
+
+  const minutes =
+    Math.round((end - start) / 60000);
+
+  if(end <= start){
+    alert("Invalid Time");
+    return;
+  }
+
+  const newRecord = {
+
+    employee: employee,
+
+    start: start.toLocaleString(),
+
+    end: end.toLocaleString(),
+
+    minutes: minutes
+
+  };
+
+  records.push(newRecord);
+
+  localStorage.setItem(
+    "powerRecords",
+    JSON.stringify(records)
+  );
+
+  loadTable();
+
+  document.getElementById("employee").value = "";
+
+  document.getElementById("startTime").value = "";
+
+  document.getElementById("endTime").value = "";
+
+}
+
+/* EDIT RECORD */
+
+function editRecord(index){
+
+  const record = records[index];
+
+  const newEmployee = prompt(
+    "Edit Employee Name",
+    record.employee
+  );
+
+  if(newEmployee === null) return;
+
+  const newStart = prompt(
+    "Edit Power Off Time",
+    record.start
+  );
+
+  if(newStart === null) return;
+
+  const newEnd = prompt(
+    "Edit Power On Time",
+    record.end
+  );
+
+  if(newEnd === null) return;
+
+  const start = new Date(newStart);
+
+  const end = new Date(newEnd);
+
+  const minutes =
+    Math.round((end - start) / 60000);
+
+  if(end <= start){
+    alert("Invalid Time");
+    return;
+  }
+
+  records[index] = {
+
+    employee: newEmployee,
+
+    start: start.toLocaleString(),
+
+    end: end.toLocaleString(),
+
+    minutes: minutes
+
+  };
+
+  localStorage.setItem(
+    "powerRecords",
+    JSON.stringify(records)
+  );
+
+  loadTable();
+
+}
+
+/* DELETE RECORD */
+
+function deleteRecord(index){
+
+  if(confirm("Delete this record?")){
+
+    records.splice(index, 1);
+
+    localStorage.setItem(
+      "powerRecords",
+      JSON.stringify(records)
+    );
+
+    loadTable();
+
+  }
+
+}
+
+/* CLEAR ALL DATA */
+
+function clearData(){
+
+  if(confirm("Delete all records?")){
+
+    localStorage.removeItem("powerRecords");
+
+    records = [];
+
+    loadTable();
+
+  }
+
+}
+
+/* DOWNLOAD TODAY EXCEL */
+
+function downloadTodayExcel(){
+
+  if(records.length === 0){
+    alert("No records found");
+    return;
+  }
+
+  const today = new Date();
+
+  const todayDate =
+    today.toLocaleDateString();
+
+  const todayRecords =
+    records.filter(record => {
+
+      const recordDate =
+        new Date(record.start)
+        .toLocaleDateString();
+
+      return recordDate === todayDate;
+
+    });
+
+  if(todayRecords.length === 0){
+    alert("No records found for today");
+    return;
+  }
+
+  const excelData =
+    todayRecords.map((record, index) => ({
+
+      "S.No": index + 1,
+
+      "Employee": record.employee,
+
+      "Power Off": record.start,
+
+      "Power On": record.end,
+
+      "Total Time":
+        formatTime(record.minutes)
+
+    }));
+
+  const worksheet =
+    XLSX.utils.json_to_sheet(excelData);
+
+  const workbook =
+    XLSX.utils.book_new();
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    worksheet,
+    "Today Report"
+  );
+
+  const fileDate =
+    today.toISOString().split("T")[0];
+
+  XLSX.writeFile(
+    workbook,
+    `Today_Report_${fileDate}.xlsx`
+  );
+
+}
+
+/* DOWNLOAD ALL RECORDS EXCEL */
+
+function downloadAllExcel(){
+
+  if(records.length === 0){
+    alert("No records found");
+    return;
+  }
+
+  const excelData =
+    records.map((record, index) => ({
+
+      "S.No": index + 1,
+
+      "Employee": record.employee,
+
+      "Power Off": record.start,
+
+      "Power On": record.end,
+
+      "Total Time":
+        formatTime(record.minutes)
+
+    }));
+
+  const worksheet =
+    XLSX.utils.json_to_sheet(excelData);
+
+  const workbook =
+    XLSX.utils.book_new();
+
+  XLSX.utils.book_append_sheet(
+    workbook,
+    worksheet,
+    "All Records"
+  );
+
+  XLSX.writeFile(
+    workbook,
+    "All_Power_Records.xlsx"
+  );
+
+}
+
+/* INITIAL LOAD */
+
+loadTable();
+
+</script>
+
+</body>
+</html>
